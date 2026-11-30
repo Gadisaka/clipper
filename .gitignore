@@ -9,7 +9,7 @@ clips/
 bin/
 cookies*.txt
 client_secret*.json
-token*.json
+youtube_*.json
 
 # Login details for the live dashboard
 DASHBOARD_LOGIN.txt
