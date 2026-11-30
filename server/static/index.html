@@ -1,0 +1,901 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clipper</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✂️</text></svg>">
+<style>
+  :root {
+    --bg: #0e0f12; --panel: #17191e; --panel-2: #1e2128; --line: #2a2e37;
+    --text: #e9ebf0; --muted: #8b92a1; --accent: #ff3b5c; --accent-2: #ff5c77;
+    --ok: #35c47c; --warn: #f2b84b; --err: #ff6b6b; --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -.01em; }
+  h1 span { color: var(--accent); }
+  .pill { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
+  .pill.ok { color: var(--ok); border-color: #2a5a42; }
+  .grid { display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .panel.sticky { position: sticky; top: 16px; }
+  @media (max-width: 860px) { .panel.sticky { position: static; } }
+  label { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 16px 0 6px; }
+  label:first-child { margin-top: 0; }
+  input[type=text], input[type=number], textarea, select {
+    width: 100%; background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px 12px; font: inherit; outline: none; }
+  input:focus, textarea:focus { border-color: #4a5060; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 8px;
+          padding: 8px 12px; cursor: pointer; font: inherit; font-size: 14px; }
+  .chip.on { border-color: var(--accent); color: #fff; background: #2a1a20; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .seg .chip { text-align: center; }
+  .seg small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+  #secs { width: 90px; text-align: center; }
+  input[type=range] { flex: 1; accent-color: var(--accent); }
+  .btn { border: 0; border-radius: 10px; padding: 10px 14px; font: inherit; cursor: pointer;
+         background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
+  .btn:hover { border-color: #4a5060; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.small { padding: 6px 10px; font-size: 13px; }
+  .btn.danger:hover { border-color: var(--err); color: var(--err); }
+  #clipBtn { width: 100%; margin-top: 20px; padding: 16px; font-size: 18px; font-weight: 700; letter-spacing: .02em;
+             background: var(--accent); border: 0; color: #fff; }
+  #clipBtn:hover { background: var(--accent-2); }
+  #clipBtn:active { transform: translateY(1px); }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .err { color: var(--err); font-size: 13px; margin-top: 8px; white-space: pre-wrap; }
+  #camBox { margin-top: 10px; display: none; }
+  .camRow { display: flex; gap: 12px; align-items: center; background: var(--panel-2); border: 1px solid var(--line);
+            border-radius: 8px; padding: 10px; }
+  #camPrev { width: 54px; height: 96px; border-radius: 4px; background: #000; flex: none; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: none; align-items: center; justify-content: center;
+           padding: 16px; z-index: 10; }
+  .modal.open { display: flex; }
+  .sheet { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); width: min(1100px, 100%);
+           max-height: 100%; overflow: auto; padding: 16px; }
+  .sheet header { margin-bottom: 12px; }
+  .sheet footer { display: flex; gap: 8px; justify-content: space-between; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: var(--accent-2); }
+  #frameLoading { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.6); color: var(--text); }
+  #frameWrap { position: relative; aspect-ratio: 16/9; background: #000; user-select: none; touch-action: none;
+               border-radius: 8px; overflow: hidden; cursor: crosshair; }
+  #frameWrap img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+  #sel { position: absolute; border: 2px solid var(--accent); background: rgba(255,59,92,.15); pointer-events: none; }
+  .clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
+  .card video, .card .ph { width: 100%; aspect-ratio: 9/16; background: #000; display: block; }
+  .card .ph { display: grid; place-items: center; color: var(--muted); font-size: 14px; padding: 16px; text-align: center; }
+  .card .body { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .meta { font-size: 12px; color: var(--muted); }
+  .bar { height: 6px; background: var(--panel-2); border-radius: 99px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .4s; }
+  .status { font-size: 13px; font-weight: 600; }
+  .status.done { color: var(--ok); } .status.error { color: var(--err); } .status.busy { color: var(--warn); }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .actions a { text-decoration: none; }
+  .yt { border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .yt input, .yt textarea { padding: 8px 10px; font-size: 14px; }
+  .empty { color: var(--muted); text-align: center; padding: 48px 16px; border: 1px dashed var(--line); border-radius: var(--radius); }
+  h2 { font-size: 15px; margin: 0 0 12px; color: var(--muted); font-weight: 600; }
+  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--muted); border-top-color: transparent;
+          border-radius: 50%; animation: s 1s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  .buf { margin-top: 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .buf.rec { border-color: #5a2a35; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); margin-right: 8px; vertical-align: 0; }
+  .buf.rec .dot { background: var(--accent); animation: p 1.4s ease-in-out infinite; }
+  @keyframes p { 50% { opacity: .3; } }
+  .note { font-size: 12px; color: var(--warn); }
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .tabs button { background: none; border: 1px solid transparent; color: var(--muted); padding: 6px 12px; border-radius: 8px;
+                 font: inherit; font-weight: 600; cursor: pointer; }
+  .tabs button.on { color: var(--text); border-color: var(--line); background: var(--panel); }
+  .watch { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin-bottom: 14px; }
+  .watch.hot { border-color: var(--accent); }
+  .watch h3 { font-size: 15px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .watch canvas { width: 100%; height: 70px; display: block; margin: 10px 0 6px; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .badge.watching { color: var(--ok); border-color: #2a5a42; }
+  .badge.error, .badge.ended { color: var(--err); border-color: #5a2a2a; }
+  .log { font-size: 12px; color: var(--muted); max-height: 110px; overflow: auto; margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+  .log div { padding: 2px 0; } .log .clip { color: var(--text); } .log .error { color: var(--err); }
+  .addw { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: center; }
+  @media (max-width: 700px) { .addw { grid-template-columns: 1fr 1fr; } }
+  .switch { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--text); margin: 0; }
+  .auto-tag { font-size: 11px; color: var(--accent-2); }
+  .tx { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 760px) { .tx { grid-template-columns: 1fr; } }
+  #txStage { position: relative; height: min(70vh, 720px); aspect-ratio: 9/16; background: #000; border-radius: 8px;
+             overflow: hidden; touch-action: none; user-select: none; margin: 0 auto; }
+  #txStage img, #txStage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #txStage img { object-fit: cover; pointer-events: none; }
+  #txStage canvas { cursor: move; }
+  .tx textarea { width: 100%; font-size: 18px; }
+  .emojis { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 4px; max-height: 150px; overflow: auto; }
+  .emojis button { font-size: 22px; line-height: 1; padding: 6px 0; background: var(--panel-2); border: 1px solid var(--line);
+                   border-radius: 6px; cursor: pointer; }
+  .emojis button:hover { border-color: #4a5060; }
+  .swatches { display: flex; gap: 6px; }
+  .swatches button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; }
+  .swatches button.on { border-color: #fff; }
+  .layers { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tx label { margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>✂️ Clip<span>per</span></h1>
+    <div class="row" id="userBox">
+      <a id="adminLink" class="pill" href="/admin" style="display:none;text-decoration:none">Admin</a>
+      <span id="ytPill" class="pill" style="display:none"></span>
+      <img id="avatar" alt="" referrerpolicy="no-referrer" style="width:28px;height:28px;border-radius:50%;display:none">
+      <span id="userName" class="meta"></span>
+      <button class="btn small" id="logout">Sign out</button>
+    </div>
+  </header>
+
+  <div class="panel" id="adminWarn" style="margin-bottom:20px;padding:12px 16px;display:none"></div>
+
+  <div class="grid">
+    <section class="panel sticky">
+      <label for="url">Stream link</label>
+      <input id="url" type="text" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off">
+
+      <div id="buf" class="buf">
+        <div class="row" style="justify-content:space-between">
+          <span id="bufState"><span class="dot"></span>Live buffer: off</span>
+          <button class="btn small" id="bufBtn">● Arm</button>
+        </div>
+        <div class="hint" id="bufHint" style="margin-top:6px">Arm to keep recording the last 3 minutes, so clips can be up to 3 min long. Without it the server can only reach back about 30s.</div>
+      </div>
+
+      <label>Length (last N seconds)</label>
+      <div class="row">
+        <input id="range" type="range" min="5" max="180" step="5" value="60">
+        <input id="secs" type="number" min="5" max="180" value="60">
+      </div>
+      <div class="chips" style="margin-top:8px">
+        <button class="chip" data-s="15">15s</button>
+        <button class="chip" data-s="30">30s</button>
+        <button class="chip on" data-s="60">60s</button>
+        <button class="chip" data-s="90">90s</button>
+        <button class="chip" data-s="180">3 min</button>
+      </div>
+
+      <label>Layout</label>
+      <div class="seg" id="modes">
+        <button class="chip on" data-m="blur">Blur<small>whole frame</small></button>
+        <button class="chip" data-m="crop">Crop<small>fill screen</small></button>
+        <button class="chip" data-m="stack">Stack<small>cam on top</small></button>
+      </div>
+
+      <div id="camBox">
+        <label style="margin-top:12px">Facecam</label>
+        <div class="camRow">
+          <canvas id="camPrev" width="108" height="192" title="Layout preview"></canvas>
+          <div style="flex:1;min-width:0">
+            <div id="camState" style="font-size:14px">No cam box for this stream yet</div>
+            <button class="btn small" id="camPick" style="margin-top:8px">Select cam</button>
+          </div>
+        </div>
+        <input id="cam" type="hidden" value="0.822,0.017,0.168,0.31">
+      </div>
+
+      <button id="clipBtn">✂️ CLIP</button>
+      <div id="formErr" class="err"></div>
+      <div class="hint">Takes the last N seconds from the moment you press Clip.</div>
+    </section>
+
+    <section>
+      <div class="tabs" id="tabs" style="display:none">
+        <button class="on" data-tab="clips">Clips</button>
+        <button data-tab="auto">⚡ Auto-clip</button>
+      </div>
+      <div id="autoPane" style="display:none">
+        <div class="panel" style="margin-bottom:16px">
+          <div class="addw">
+            <input id="wUrl" type="text" placeholder="Live stream link to watch" autocomplete="off">
+            <select id="wSens" title="Sensitivity"><option value="low">Less sensitive</option><option value="medium" selected>Normal</option><option value="high">More sensitive</option></select>
+            <select id="wSecs" title="Clip length"><option value="20">20s clips</option><option value="30" selected>30s clips</option><option value="45">45s clips</option><option value="60">60s clips</option></select>
+            <button class="btn small primary" id="wAdd">Watch chat</button>
+          </div>
+          <div class="hint">Reads the chat only (no video) and cuts a clip when chat suddenly goes wild. Uses the layout and cam box you've picked on the left for that stream. Clips longer than 30s need the live buffer armed for that stream.</div>
+          <div class="err" id="wErr"></div>
+        </div>
+        <div id="watchList"></div>
+        <div id="watchEmpty" class="empty" style="display:none">No streams watched yet. Add a live link above.</div>
+      </div>
+      <div id="clipsPane">
+      <h2>Clips <span id="clipCount" class="meta" style="font-weight:400"></span></h2>
+      <div id="clips" class="clips"></div>
+      <div id="empty" class="empty" style="display:none">No clips yet. Paste a live link and press Clip.</div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div class="modal" id="textModal">
+  <div class="sheet" style="width:min(980px,100%)">
+    <header class="row" style="justify-content:space-between">
+      <b>Text &amp; emoji</b>
+      <button class="btn small" id="txClose">✕</button>
+    </header>
+    <div class="tx">
+      <div id="txStage"><img id="txBg" alt=""><canvas id="txCanvas" width="1080" height="1920"></canvas></div>
+      <div>
+        <div class="row" style="justify-content:space-between">
+          <div class="layers" id="txLayers"></div>
+          <button class="btn small" id="txAdd">+ Add text</button>
+        </div>
+        <label>Text</label>
+        <textarea id="txText" rows="3" placeholder="Type here… emoji work too 🔥"></textarea>
+        <label>Emoji</label>
+        <div class="emojis" id="txEmojis"></div>
+        <label>Size</label>
+        <input type="range" id="txSize" min="40" max="240" value="110" style="width:100%">
+        <label>Colour</label>
+        <div class="swatches" id="txColors"></div>
+        <label>Style</label>
+        <div class="seg" id="txStyles">
+          <button class="chip" data-st="outline">Outline</button>
+          <button class="chip" data-st="box">Box</button>
+          <button class="chip" data-st="plain">Shadow</button>
+        </div>
+        <div class="hint">Drag text on the video to move it.</div>
+        <div class="err" id="txErr"></div>
+        <div class="row" style="justify-content:space-between;margin-top:16px">
+          <button class="btn small danger" id="txDel">Delete this text</button>
+          <div class="row">
+            <button class="btn small" id="txCancel">Cancel</button>
+            <button class="btn small primary" id="txApply">Apply to video</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="camModal">
+  <div class="sheet">
+    <header class="row" style="justify-content:space-between">
+      <b>Drag a box around the facecam</b>
+      <button class="btn small" id="camClose">✕</button>
+    </header>
+    <div id="frameWrap"><img id="frameImg" alt=""><div id="sel"></div>
+      <div id="frameLoading"><span><span class="spin"></span>Taking a screenshot of the stream…</span></div></div>
+    <footer>
+      <span class="hint" id="camHint" style="margin:0">Click and drag over the webcam. Drag again to redo it.</span>
+      <div class="row">
+        <button class="btn small" id="camRetake">↻ New screenshot</button>
+        <button class="btn small" id="camCancel">Cancel</button>
+        <button class="btn small primary" id="camUse" disabled>Use this box</button>
+      </div>
+    </footer>
+    <div class="err" id="camErr"></div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("clipper." + k); return v === null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("clipper." + k, v); } catch {} },
+};
+let mode = store.get("mode", "blur"), me = { can_post: false, admin: false };
+
+// ---- form ----
+$("#url").value = store.get("url", "");
+$("#cam").value = store.get("cam", $("#cam").value);  // fallback; replaced by the stream's own box below
+setSecs(+store.get("secs", 60));
+setMode(mode);
+
+$("#url").addEventListener("change", e => store.set("url", e.target.value.trim()));
+$("#range").addEventListener("input", e => setSecs(+e.target.value));
+$("#secs").addEventListener("change", e => setSecs(+e.target.value));
+document.querySelectorAll("[data-s]").forEach(b => b.onclick = () => setSecs(+b.dataset.s));
+document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
+  setMode(b.dataset.m);
+  if (b.dataset.m === "stack" && $("#url").value.trim() && !savedCam($("#url").value)) openPicker();
+});
+
+function setSecs(v) {
+  v = Math.max(5, Math.min(180, Math.round(v) || 60));
+  $("#range").value = v; $("#secs").value = v; store.set("secs", v);
+  document.querySelectorAll("[data-s]").forEach(b => b.classList.toggle("on", +b.dataset.s === v));
+}
+function setMode(m) {
+  mode = m; store.set("mode", m);
+  document.querySelectorAll("[data-m]").forEach(b => b.classList.toggle("on", b.dataset.m === m));
+  $("#camBox").style.display = m === "stack" ? "block" : "none";
+}
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  if (r.status === 401) { location.href = "/"; throw new Error("Please sign in."); }
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof body.detail === "string" ? body.detail : (body.detail?.[0]?.msg || r.statusText));
+  return body;
+}
+
+$("#clipBtn").onclick = async () => {
+  $("#formErr").textContent = "";
+  const url = $("#url").value.trim();
+  if (!url) { $("#formErr").textContent = "Paste a stream link first."; return; }
+  store.set("url", url);
+  if (me.clip_limit && me.clip_count >= me.clip_limit) {
+    $("#formErr").textContent = `You can keep ${me.clip_limit} clips. Delete one to make a new clip.`; return;
+  }
+  if (mode === "stack" && !savedCam(url)) { openPicker(); $("#formErr").textContent = "Select the facecam first, then press Clip."; return; }
+  const btn = $("#clipBtn"); btn.disabled = true;
+  try {
+    await api("/api/clips", { method: "POST",
+      body: JSON.stringify({ url, seconds: +$("#secs").value, mode, cam: $("#cam").value.trim() }) });
+    refresh();
+  } catch (e) { $("#formErr").textContent = e.message; }
+  setTimeout(() => btn.disabled = false, 800);
+};
+
+// ---- facecam picker ----
+// The box is saved per stream, so each streamer's layout is remembered.
+function streamKey(u) { const m = (u || "").match(/(?:v=|youtu\.be\/|\/live\/|\/shorts\/)([A-Za-z0-9_-]{11})/); return m ? m[1] : (u || "").trim(); }
+const frames = {};          // streamKey -> {img, at}
+let draft = null;           // box being drawn in the modal
+
+function savedCam(url) { return store.get("cam." + streamKey(url), null); }
+function loadCamFor(url) {
+  const c = savedCam(url);
+  if (c) $("#cam").value = c;
+  updateCamUI();
+}
+function updateCamUI() {
+  const url = $("#url").value.trim(), has = !!savedCam(url);
+  $("#camState").textContent = has ? "Cam box set for this stream ✓" : "No cam box for this stream yet";
+  $("#camPick").textContent = has ? "Change cam" : "Select cam";
+  drawPreview();
+}
+function drawPreview() {
+  const c = $("#camPrev"), g = c.getContext("2d"), W = c.width, H = c.height;
+  g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+  const f = frames[streamKey($("#url").value)], top = Math.round(H * 0.4);
+  if (!f || !savedCam($("#url").value)) {
+    g.fillStyle = "#2a2e37"; g.fillRect(3, 3, W - 6, top - 6); g.fillRect(3, top + 3, W - 6, H - top - 6);
+    g.fillStyle = "#8b92a1"; g.font = "13px system-ui"; g.textAlign = "center";
+    g.fillText("cam", W / 2, top / 2 + 4); g.fillText("game", W / 2, top + (H - top) / 2 + 4); return;
+  }
+  const img = f.img, iw = img.naturalWidth, ih = img.naturalHeight;
+  const [x, y, w, h] = $("#cam").value.split(",").map(Number);
+  // top: cam region, scaled to cover W x top, biased upward like the server
+  const sx = x * iw, sy = y * ih, sw = w * iw, sh = h * ih, k = Math.max(W / sw, top / sh);
+  const cw = W / k, ch = top / k;
+  g.drawImage(img, sx + (sw - cw) / 2, sy + (sh - ch) * 0.25, cw, ch, 0, 0, W, top);
+  // bottom: centre crop of the full frame
+  const k2 = (H - top) / ih, gw = W / k2;
+  g.drawImage(img, (iw - gw) / 2, 0, gw, ih, 0, top, W, H - top);
+}
+
+async function grabFrame() {
+  const url = $("#url").value.trim();
+  $("#frameLoading").style.display = "grid"; $("#camErr").textContent = "";
+  try {
+    const { frame } = await api("/api/frame", { method: "POST", body: JSON.stringify({ url }) });
+    const img = new Image();
+    await new Promise((ok, bad) => { img.onload = ok; img.onerror = () => bad(new Error("couldn't load the screenshot")); img.src = frame; });
+    frames[streamKey(url)] = { img, at: Date.now() };
+    $("#frameImg").src = frame;
+    drawSel();
+  } catch (e) { $("#camErr").textContent = e.message; }
+  $("#frameLoading").style.display = "none";
+}
+
+async function openPicker() {
+  const url = $("#url").value.trim();
+  if (!url) { $("#formErr").textContent = "Paste a stream link first."; return; }
+  $("#formErr").textContent = "";
+  draft = savedCam(url) ? $("#cam").value.split(",").map(Number) : null;
+  $("#camUse").disabled = !draft;
+  $("#camModal").classList.add("open");
+  const f = frames[streamKey(url)];
+  if (f && Date.now() - f.at < 60000) { $("#frameImg").src = f.img.src; $("#frameLoading").style.display = "none"; drawSel(); }
+  else { $("#frameImg").removeAttribute("src"); $("#sel").style.display = "none"; await grabFrame(); }
+}
+function closePicker() { $("#camModal").classList.remove("open"); }
+
+// Map pointer position to the visible image (it's letterboxed inside the 16:9 box).
+function imgRect() {
+  const wrap = $("#frameWrap").getBoundingClientRect(), img = $("#frameImg");
+  const iw = img.naturalWidth || 16, ih = img.naturalHeight || 9, k = Math.min(wrap.width / iw, wrap.height / ih);
+  const w = iw * k, h = ih * k;
+  return { left: wrap.left + (wrap.width - w) / 2, top: wrap.top + (wrap.height - h) / 2, width: w, height: h,
+           offX: (wrap.width - w) / 2, offY: (wrap.height - h) / 2 };
+}
+function drawSel() {
+  const s = $("#sel");
+  if (!draft || !$("#frameImg").getAttribute("src")) { s.style.display = "none"; return; }
+  const r = imgRect(), [x, y, w, h] = draft;
+  Object.assign(s.style, { display: "block", left: r.offX + x * r.width + "px", top: r.offY + y * r.height + "px",
+                           width: w * r.width + "px", height: h * r.height + "px" });
+}
+(() => {
+  const wrap = $("#frameWrap"); let start = null;
+  const pt = e => { const r = imgRect();
+    return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]; };
+  wrap.addEventListener("pointerdown", e => {
+    if (!$("#frameImg").getAttribute("src")) return;
+    start = pt(e); wrap.setPointerCapture(e.pointerId);
+  });
+  wrap.addEventListener("pointermove", e => {
+    if (!start) return; const p = pt(e);
+    draft = [Math.min(start[0], p[0]), Math.min(start[1], p[1]), Math.abs(p[0] - start[0]), Math.abs(p[1] - start[1])];
+    drawSel();
+  });
+  wrap.addEventListener("pointerup", () => {
+    start = null;
+    const ok = draft && draft[2] > 0.02 && draft[3] > 0.02;
+    $("#camUse").disabled = !ok;
+    $("#camHint").textContent = ok ? "Looks good? Click Use this box." : "That box is too small. Drag over the whole webcam.";
+  });
+  window.addEventListener("resize", drawSel);
+})();
+
+$("#camPick").onclick = openPicker;
+$("#camRetake").onclick = grabFrame;
+$("#camCancel").onclick = $("#camClose").onclick = closePicker;
+$("#camModal").addEventListener("click", e => { if (e.target.id === "camModal") closePicker(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closePicker(); });
+$("#camUse").onclick = () => {
+  const v = draft.map(n => n.toFixed(3)).join(",");
+  $("#cam").value = v;
+  store.set("cam." + streamKey($("#url").value), v); store.set("cam", v);
+  closePicker(); updateCamUI();
+};
+$("#url").addEventListener("change", () => loadCamFor($("#url").value));
+loadCamFor($("#url").value);
+
+// ---- text & emoji editor ----
+// Text is drawn in the browser (so emoji render in full colour) and sent as a transparent 1080x1920 PNG
+// that the server lays over the clip.
+const EMOJIS = "🔥 😂 🤣 😱 😮 🤯 😎 🥶 💀 👀 🙏 👏 💯 ❤️ ✨ ⚡ 🎮 🕹️ 🏎️ 🚓 🚁 💥 💰 🤑 😡 😭 🤔 👑 🏆 🎯 🚀 😈 🤡 🫡 🐐 📈 📉 ⬆️ ⬇️ ➡️ ✅ ❌ ⚠️ 🔴 GTA 🌴 🌆 🔫".split(" ");
+const COLORS = ["#ffffff", "#ffe14d", "#ff3b5c", "#34e0ff", "#4dff88", "#000000"];
+const FONT = '"Arial Black", "Helvetica Neue", Helvetica, system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+let tx = { job: null, layers: [], sel: 0 };
+
+function newLayer(y) { return { text: "", x: 0.5, y: y ?? 0.15, size: 110, color: "#ffffff", style: "outline" }; }
+function curLayer() { return tx.layers[tx.sel]; }
+
+function layout(g, L) {
+  const lines = (L.text || " ").split("\n");
+  g.font = `900 ${L.size}px ${FONT}`;
+  // Shrink lines that would run off the 1080px-wide frame.
+  const wide = Math.max(...lines.map(t => g.measureText(t).width));
+  const size = wide > 980 ? Math.floor(L.size * 980 / wide) : L.size;
+  g.font = `900 ${size}px ${FONT}`;
+  const lh = size * 1.15, w = Math.max(...lines.map(t => g.measureText(t).width)), h = lines.length * lh;
+  return { lines, lh, w, h, size, cx: L.x * 1080, cy: L.y * 1920 };
+}
+function drawLayers(g, showSel) {
+  g.clearRect(0, 0, 1080, 1920);
+  tx.layers.forEach((L, i) => {
+    if (!L.text.trim() && !showSel) return;
+    const m = layout(g, L);
+    g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
+    const top = m.cy - m.h / 2;
+    if (L.style === "box" && L.text.trim()) {
+      const pad = m.size * 0.25;
+      g.fillStyle = L.color === "#000000" ? "rgba(255,255,255,.85)" : "rgba(0,0,0,.72)";
+      roundRect(g, m.cx - m.w / 2 - pad, top - pad * 0.6, m.w + pad * 2, m.h + pad * 1.2, m.size * 0.25); g.fill();
+    }
+    m.lines.forEach((t, k) => {
+      const y = top + m.lh * (k + 0.5);
+      g.save();
+      if (L.style === "outline") {
+        g.lineWidth = Math.max(4, m.size * 0.16); g.strokeStyle = L.color === "#000000" ? "#fff" : "#000"; g.strokeText(t, m.cx, y);
+      } else if (L.style === "plain") {
+        g.shadowColor = "rgba(0,0,0,.85)"; g.shadowBlur = m.size * 0.18; g.shadowOffsetY = m.size * 0.05;
+      }
+      g.fillStyle = L.color; g.fillText(t, m.cx, y);
+      g.restore();
+    });
+    if (showSel && i === tx.sel) {
+      g.save(); g.setLineDash([18, 12]); g.lineWidth = 4; g.strokeStyle = "rgba(255,59,92,.95)";
+      g.strokeRect(m.cx - m.w / 2 - 20, top - 14, m.w + 40, m.h + 28); g.restore();
+    }
+  });
+}
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+function redraw() { drawLayers($("#txCanvas").getContext("2d"), true); syncControls(); }
+function syncControls() {
+  const L = curLayer();
+  $("#txLayers").innerHTML = tx.layers.map((l, i) =>
+    `<button class="chip ${i === tx.sel ? "on" : ""}" data-li="${i}">${esc((l.text || "empty").split("\n")[0].slice(0, 14))}</button>`).join("");
+  document.querySelectorAll("[data-li]").forEach(b => b.onclick = () => { tx.sel = +b.dataset.li; loadControls(); redraw(); });
+  $("#txColors").querySelectorAll("button").forEach(b => b.classList.toggle("on", L && b.dataset.c === L.color));
+  document.querySelectorAll("[data-st]").forEach(b => b.classList.toggle("on", L && b.dataset.st === L.style));
+  $("#txDel").style.visibility = tx.layers.length ? "" : "hidden";
+}
+function loadControls() {
+  const L = curLayer(); if (!L) return;
+  $("#txText").value = L.text; $("#txSize").value = L.size;
+}
+
+function openText(j) {
+  tx.job = j;
+  tx.layers = (j.text && j.text.length) ? JSON.parse(JSON.stringify(j.text)) : [newLayer()];
+  tx.sel = 0; $("#txErr").textContent = "";
+  $("#txBg").src = `/files/${j.id}.orig.jpg?v=${j.size || 0}`;
+  $("#textModal").classList.add("open");
+  loadControls(); redraw();
+  setTimeout(() => $("#txText").focus(), 50);
+}
+function closeText() { $("#textModal").classList.remove("open"); }
+
+$("#txEmojis").innerHTML = EMOJIS.map(e => `<button type="button">${e}</button>`).join("");
+$("#txEmojis").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b || !curLayer()) return;
+  const ta = $("#txText"), s0 = ta.selectionStart ?? ta.value.length, s1 = ta.selectionEnd ?? ta.value.length;
+  ta.value = ta.value.slice(0, s0) + b.textContent + ta.value.slice(s1);
+  ta.selectionStart = ta.selectionEnd = s0 + b.textContent.length; ta.focus();
+  curLayer().text = ta.value; redraw();
+});
+$("#txColors").innerHTML = COLORS.map(c => `<button type="button" data-c="${c}" style="background:${c}"></button>`).join("");
+$("#txColors").addEventListener("click", e => { const b = e.target.closest("button"); if (b && curLayer()) { curLayer().color = b.dataset.c; redraw(); } });
+document.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { if (curLayer()) { curLayer().style = b.dataset.st; redraw(); } });
+$("#txText").addEventListener("input", e => { if (curLayer()) { curLayer().text = e.target.value; redraw(); } });
+$("#txSize").addEventListener("input", e => { if (curLayer()) { curLayer().size = +e.target.value; redraw(); } });
+$("#txAdd").onclick = () => {
+  if (tx.layers.length >= 8) return;
+  tx.layers.push(newLayer(tx.layers.length ? 0.5 + 0.1 * (tx.layers.length % 3) : 0.15));
+  tx.sel = tx.layers.length - 1; loadControls(); redraw(); $("#txText").focus();
+};
+$("#txDel").onclick = () => {
+  tx.layers.splice(tx.sel, 1); tx.sel = Math.max(0, tx.sel - 1); loadControls(); redraw();
+};
+$("#txCancel").onclick = $("#txClose").onclick = closeText;
+$("#textModal").addEventListener("click", e => { if (e.target.id === "textModal") closeText(); });
+
+// drag text around the frame
+(() => {
+  const cv = $("#txCanvas"); let drag = null;
+  const pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  cv.addEventListener("pointerdown", e => {
+    const [px, py] = pt(e), g = cv.getContext("2d");
+    // pick the top-most text under the pointer
+    for (let i = tx.layers.length - 1; i >= 0; i--) {
+      const m = layout(g, tx.layers[i]);
+      if (Math.abs(px * 1080 - m.cx) <= m.w / 2 + 30 && Math.abs(py * 1920 - m.cy) <= m.h / 2 + 30) {
+        tx.sel = i; loadControls();
+        drag = { dx: tx.layers[i].x - px, dy: tx.layers[i].y - py }; cv.setPointerCapture(e.pointerId); redraw(); return;
+      }
+    }
+  });
+  cv.addEventListener("pointermove", e => {
+    if (!drag || !curLayer()) return; const [px, py] = pt(e);
+    curLayer().x = Math.min(0.98, Math.max(0.02, px + drag.dx)); curLayer().y = Math.min(0.98, Math.max(0.02, py + drag.dy)); redraw();
+  });
+  cv.addEventListener("pointerup", () => drag = null);
+})();
+
+$("#txApply").onclick = async () => {
+  const layers = tx.layers.filter(l => l.text.trim());
+  const btn = $("#txApply"); $("#txErr").textContent = "";
+  try {
+    btn.disabled = true;
+    if (!layers.length) {
+      if (tx.job.text && tx.job.text.length) await api(`/api/clips/${tx.job.id}/text`, { method: "DELETE" });
+    } else {
+      const off = document.createElement("canvas"); off.width = 1080; off.height = 1920;
+      const saved = tx.layers; tx.layers = layers; drawLayers(off.getContext("2d"), false); tx.layers = saved;
+      await api(`/api/clips/${tx.job.id}/text`, { method: "POST", body: JSON.stringify({ png: off.toDataURL("image/png"), layers }) });
+    }
+    closeText(); refresh();
+  } catch (e) { $("#txErr").textContent = e.message; }
+  btn.disabled = false;
+};
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeText(); });
+
+// ---- clip list ----
+const cards = new Map();
+const fmtTime = t => new Date(t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function cardHTML(j) {
+  const busy = !["done", "error"].includes(j.status);
+  const label = { queued: "Queued", fetching: "Grabbing stream", rendering: "Rendering", done: "Ready", error: "Failed" }[j.status];
+  const media = j.status === "done"
+    ? `<video src="/files/${j.id}.preview.mp4?v=${j.size || 0}" ${j.has_poster ? `poster="/files/${j.id}.jpg?v=${j.size || 0}"` : ""} controls preload="none" playsinline></video>`
+    : `<div class="ph">${busy ? '<span><span class="spin"></span>' + esc(j.step || "working") + "</span>" : "⚠️ " + esc(j.error)}</div>`;
+  const y = j.youtube || {};
+  let yt = "";
+  if (j.status === "done" && y.state === "done") {
+    const locked = y.privacy === "private" && y.requested_privacy && y.requested_privacy !== "private";
+    yt = `<div class="yt">
+      <div class="status done">Posted ✓ <span class="meta">(${esc(y.privacy)})</span></div>
+      <div class="meta">${esc(y.title)}</div>
+      <a class="btn small" href="${esc(y.url)}" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">Open on YouTube ↗</a>
+      ${locked ? `<div class="note">YouTube kept it private: uploads from a new API project stay private until Google audits it. Make it public in YouTube Studio.</div>` : ""}
+    </div>`;
+  } else if (j.status === "done" && y.state === "uploading") {
+    yt = `<div class="yt"><div class="status busy"><span class="spin"></span>Uploading to YouTube</div>
+      <div class="bar"><i style="width:${Math.round((y.progress || 0) * 100)}%"></i></div></div>`;
+  } else if (j.status === "done" && me.admin && !me.can_post) {
+    yt = `<div class="yt"><a class="meta" href="/admin">Connect YouTube on the Admin page to post clips.</a></div>`;
+  } else if (j.status === "done" && me.can_post) {
+    const priv = y.privacy || store.get("privacy", "public");
+    yt = `<div class="yt">
+      <input type="text" placeholder="Title" maxlength="100" data-f="title" value="${esc(y.title || "")}">
+      <textarea rows="2" placeholder="Description" data-f="desc">${esc(y.description || "")}</textarea>
+      <select data-f="privacy">${["public", "unlisted", "private"].map(p =>
+        `<option value="${p}" ${p === priv ? "selected" : ""}>${p[0].toUpperCase() + p.slice(1)}</option>`).join("")}</select>
+      ${y.state === "error" ? `<div class="err" style="margin:0">${esc(y.error)}</div>` : ""}
+      <button class="btn small" data-a="post">
+        ${y.state === "error" ? "Try again" : "Post to YouTube"}</button>
+    </div>`;
+  }
+  return `${media}
+    <div class="body">
+      <div class="row" style="justify-content:space-between">
+        <span class="status ${busy ? "busy" : j.status}">${label}</span>
+        <span class="meta">${Math.round(j.seconds)}s · ${j.mode}</span>
+      </div>
+      ${busy ? `<div class="bar"><i style="width:${Math.round((j.progress || 0) * 100)}%"></i></div>` : ""}
+      <div class="meta">${fmtTime(j.created)}${j.size ? " · " + (j.size / 1048576).toFixed(1) + " MB" : ""}${j.source === "buffer" ? " · from buffer" : ""}${j.source_height ? ` · ${j.source_height}p source` : ""}</div>
+      ${j.auto ? `<div class="auto-tag">⚡ Auto-clip${j.stream_title ? " · " + esc(j.stream_title.slice(0, 40)) : ""}<br><span class="meta">${esc(j.reason || "")}</span></div>` : ""}
+      ${j.note ? `<div class="note">${esc(j.note)}</div>` : ""}
+      ${j.text_error ? `<div class="err" style="margin:0">${esc(j.text_error)}</div>` : ""}
+      ${busy ? "" : `<div class="actions">
+        ${j.status === "done" ? `<a class="btn small" href="/files/${j.id}.mp4?download=1&v=${j.size || 0}" title="Full quality 1080×1920">⬇ Download</a>
+          <button class="btn small" data-a="text">${j.text && j.text.length ? "Edit text" : "Aa Add text"}</button>
+          ${j.text && j.text.length ? `<button class="btn small" data-a="untext" title="Go back to the clip without text">Remove text</button>` : ""}` : ""}
+        <button class="btn small danger" data-a="del">Delete</button></div>`}
+      ${yt}
+    </div>`;
+}
+
+function render(list) {
+  $("#empty").style.display = list.length ? "none" : "block";
+  me.clip_count = list.filter(j => j.status !== "error").length;  // failed clips don't count toward the limit
+  $("#clipCount").textContent = me.clip_limit ? `${me.clip_count} of ${me.clip_limit}` : "";
+  const box = $("#clips"), seen = new Set();
+  list.forEach((j, i) => {
+    seen.add(j.id);
+    const key = [j.status, j.step, j.size, Math.round((j.progress || 0) * 50), j.youtube?.state,
+                 Math.round((j.youtube?.progress || 0) * 50), me.can_post, j.has_poster].join("|");
+    let c = cards.get(j.id);
+    if (!c) { c = { el: Object.assign(document.createElement("div"), { className: "card" }) }; cards.set(j.id, c); }
+    if (c.key !== key) {
+      // a finished card's key only changes when its YouTube state does, so playback isn't interrupted by polling
+      c.el.innerHTML = cardHTML(j);
+      c.key = key; wire(c.el, j);
+    }
+    if (box.children[i] !== c.el) box.insertBefore(c.el, box.children[i] || null);
+  });
+  for (const [id, c] of cards) if (!seen.has(id)) { c.el.remove(); cards.delete(id); }
+}
+
+function wire(el, j) {
+  const tb = el.querySelector('[data-a="text"]');
+  if (tb) tb.onclick = () => openText(j);
+  const ut = el.querySelector('[data-a="untext"]');
+  if (ut) ut.onclick = async () => {
+    if (!confirm("Remove the text and go back to the original clip?")) return;
+    try { await api(`/api/clips/${j.id}/text`, { method: "DELETE" }); refresh(); } catch (e) { alert(e.message); }
+  };
+  const del = el.querySelector('[data-a="del"]');
+  if (del) del.onclick = async () => {
+    if (!confirm("Delete this clip?")) return;
+    try { await api(`/api/clips/${j.id}`, { method: "DELETE" }); refresh(); } catch (e) { alert(e.message); }
+  };
+  const post = el.querySelector('[data-a="post"]');
+  if (post) post.onclick = async () => {
+    const title = el.querySelector('[data-f="title"]').value.trim();
+    const description = el.querySelector('[data-f="desc"]').value.trim();
+    const privacy = el.querySelector('[data-f="privacy"]').value;
+    if (!title) { alert("Add a title first."); return; }
+    store.set("privacy", privacy);
+    post.disabled = true; post.innerHTML = '<span class="spin"></span>Starting';
+    try { await api(`/api/clips/${j.id}/youtube`, { method: "POST", body: JSON.stringify({ title, description, privacy }) }); refresh(); }
+    catch (e) { alert(e.message); post.disabled = false; post.textContent = "Post to YouTube"; }
+  };
+}
+
+// ---- live buffer ----
+let buf = null;
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const vidKey = u => (u.match(/(?:v=|youtu\.be\/|\/live\/|\/shorts\/)([A-Za-z0-9_-]{11})/) || [, u.trim()])[1];
+function showBuf(b) {
+  buf = b;
+  const on = b && b.state !== "stopped", box = $("#buf");
+  box.classList.toggle("rec", !!on && b.state === "recording");
+  $("#bufBtn").textContent = on ? "■ Disarm" : "● Arm";
+  let state = "Live buffer: off", hint = "Arm to keep recording the last 3 minutes, so clips can be up to 3 min long. Without it the server can only reach back about 30s.";
+  if (b && b.state === "starting") { state = "Live buffer: starting…"; hint = b.reason || "Connecting to the stream."; }
+  else if (b && b.state === "recording") {
+    state = `REC · ${mmss(Math.min(b.buffered, 180))} buffered`;
+    const off = new Date(b.auto_off_at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    hint = `${b.height}p · turns off at ${off} or when the stream ends.` +
+      (b.shared_with ? ` Shared with ${b.shared_with} other ${b.shared_with === 1 ? "person" : "people"} recording this stream.` : "");
+    if ($("#url").value.trim() && vidKey($("#url").value) !== vidKey(b.url)) hint = "⚠️ Recording a different stream than the link above: " + b.url;
+    if (b.reason) hint += " (" + b.reason + ")";
+  } else if (b && b.state === "stopped" && b.reason && b.reason !== "disarmed") { hint = "Stopped: " + b.reason; }
+  $("#bufState").innerHTML = '<span class="dot"></span>' + esc(state);
+  $("#bufHint").textContent = hint;
+}
+$("#bufBtn").onclick = async () => {
+  const b = $("#bufBtn"); b.disabled = true; $("#formErr").textContent = "";
+  try {
+    if (buf && buf.state !== "stopped") showBuf(await api("/api/buffer", { method: "DELETE" }));
+    else {
+      const url = $("#url").value.trim();
+      if (!url) throw new Error("Paste a stream link first.");
+      store.set("url", url);
+      showBuf(await api("/api/buffer", { method: "POST", body: JSON.stringify({ url }) }));
+    }
+    refresh();
+  } catch (e) { $("#formErr").textContent = e.message; }
+  b.disabled = false;
+};
+
+let timer;
+async function refresh() {
+  clearTimeout(timer);
+  try {
+    const [list, b] = await Promise.all([api("/api/clips"), api("/api/buffer")]);
+    render(list); showBuf(b);
+    const busy = list.some(j => !["done", "error"].includes(j.status)) || (b && b.state !== "stopped");
+    timer = setTimeout(refresh, busy ? 1500 : 8000);
+  } catch { timer = setTimeout(refresh, 5000); }
+}
+// ---- auto-clip (admins) ----
+let tab = store.get("tab", "clips"), wTimer = null;
+function setTab(t) {
+  tab = t; store.set("tab", t);
+  document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  $("#autoPane").style.display = t === "auto" ? "" : "none";
+  $("#clipsPane").style.display = t === "clips" ? "" : "none";
+  if (t === "auto") loadWatches();
+}
+document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => setTab(b.dataset.tab));
+
+const wCards = new Map();
+async function loadWatches() {
+  clearTimeout(wTimer);
+  if (tab !== "auto" || !me.admin) return;
+  try {
+    const d = await api("/api/watches");
+    renderWatches(d.watches);
+    $("#wAdd").disabled = d.watches.length >= d.max;
+    $("#wAdd").title = d.watches.length >= d.max ? `The server can watch ${d.max} streams at once` : "";
+  } catch (e) { $("#wErr").textContent = e.message; }
+  wTimer = setTimeout(loadWatches, 3000);
+}
+function renderWatches(list) {
+  $("#watchEmpty").style.display = list.length ? "none" : "";
+  const box = $("#watchList"), seen = new Set();
+  list.forEach((w, i) => {
+    seen.add(w.key);
+    let c = wCards.get(w.key);
+    if (!c) { c = document.createElement("div"); c.className = "watch"; wCards.set(w.key, c); c.innerHTML = watchShell(w); wireWatch(c, w); }
+    if (box.children[i] !== c) box.insertBefore(c, box.children[i] || null);
+    updateWatch(c, w);
+  });
+  for (const [k, c] of wCards) if (!seen.has(k)) { c.remove(); wCards.delete(k); }
+}
+function watchShell(w) {
+  return `<div class="row" style="justify-content:space-between;flex-wrap:nowrap">
+      <h3 data-w="title"></h3><span class="badge" data-w="state"></span></div>
+    <div class="meta" data-w="stats"></div>
+    <canvas data-w="graph" width="600" height="140"></canvas>
+    <div class="row" style="justify-content:space-between">
+      <div class="row">
+        <label class="switch"><input type="checkbox" data-w="enabled"> Auto-clip</label>
+        <select data-w="sensitivity"><option value="low">Less sensitive</option><option value="medium">Normal</option><option value="high">More sensitive</option></select>
+        <select data-w="cooldown"><option value="60">1 min apart</option><option value="120">2 min apart</option><option value="300">5 min apart</option><option value="600">10 min apart</option></select>
+      </div>
+      <div class="row">
+        <button class="btn small" data-w="now">✂️ Clip now</button>
+        <button class="btn small danger" data-w="remove">Stop watching</button>
+      </div>
+    </div>
+    <div class="log" data-w="log"></div>`;
+}
+function updateWatch(c, w) {
+  const q = k => c.querySelector(`[data-w="${k}"]`), n = w.now || {};
+  q("title").textContent = w.title || w.url;
+  q("title").title = w.url;
+  q("state").textContent = w.state === "watching" ? (n.warming_up ? "learning chat…" : "watching") : w.state;
+  q("state").className = "badge " + w.state;
+  const hot = w.state === "watching" && n.score >= n.threshold;
+  c.classList.toggle("hot", !!hot);
+  q("stats").textContent = w.state !== "watching" ? (w.reason || "") :
+    `${n.rate ?? 0} msg/s · normal ${n.normal ?? 0} · ${n.ratio ?? 0}× · ${n.chatters ?? 0} chatting · fires at ${n.threshold ?? "-"}×` +
+    (w.cooldown_left ? ` · cooling down ${w.cooldown_left}s` : "") + (n.warming_up ? " · needs a minute of chat first" : "");
+  if (document.activeElement !== q("sensitivity")) q("sensitivity").value = w.sensitivity;
+  if (document.activeElement !== q("cooldown")) q("cooldown").value = String(w.cooldown);
+  q("enabled").checked = !!w.enabled;
+  q("log").innerHTML = (w.events || []).slice(0, 12).map(e =>
+    `<div class="${e.kind}">${new Date(e.t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })} · ${esc(e.text)}</div>`).join("");
+  drawGraph(q("graph"), w);
+}
+function drawGraph(cv, w) {
+  const g = cv.getContext("2d"), W = cv.width, H = cv.height, h = w.history || [], th = (w.now || {}).threshold || 3;
+  g.clearRect(0, 0, W, H);
+  if (h.length < 2) { g.fillStyle = "#8b92a1"; g.font = "22px system-ui"; g.fillText("collecting chat…", 12, H / 2); return; }
+  const max = Math.max(1, ...h.map(p => Math.max(p[1], p[2] * th))) * 1.1;
+  const x = i => i / (h.length - 1) * W, y = v => H - v / max * (H - 6) - 3;
+  // fire line: normal × threshold
+  g.strokeStyle = "rgba(255,59,92,.45)"; g.setLineDash([8, 6]); g.lineWidth = 2; g.beginPath();
+  h.forEach((p, i) => i ? g.lineTo(x(i), y(p[2] * th)) : g.moveTo(x(i), y(p[2] * th))); g.stroke(); g.setLineDash([]);
+  // normal
+  g.strokeStyle = "rgba(139,146,161,.6)"; g.beginPath();
+  h.forEach((p, i) => i ? g.lineTo(x(i), y(p[2])) : g.moveTo(x(i), y(p[2]))); g.stroke();
+  // chat speed
+  g.strokeStyle = "#35c47c"; g.lineWidth = 3; g.beginPath();
+  h.forEach((p, i) => i ? g.lineTo(x(i), y(p[1])) : g.moveTo(x(i), y(p[1]))); g.stroke();
+}
+function wireWatch(c, w) {
+  const q = k => c.querySelector(`[data-w="${k}"]`);
+  const patch = async body => { try { await api(`/api/watches/${encodeURIComponent(w.key)}`, { method: "PATCH", body: JSON.stringify(body) }); loadWatches(); } catch (e) { alert(e.message); } };
+  q("enabled").onchange = e => patch({ enabled: e.target.checked });
+  q("sensitivity").onchange = e => patch({ sensitivity: e.target.value });
+  q("cooldown").onchange = e => patch({ cooldown: +e.target.value });
+  q("now").onclick = async () => {
+    try { await api(`/api/watches/${encodeURIComponent(w.key)}/clip`, { method: "POST" }); loadWatches(); refresh(); } catch (e) { alert(e.message); }
+  };
+  q("remove").onclick = async () => {
+    if (!confirm("Stop watching this stream's chat?")) return;
+    try { await api(`/api/watches/${encodeURIComponent(w.key)}`, { method: "DELETE" }); loadWatches(); } catch (e) { alert(e.message); }
+  };
+}
+$("#wAdd").onclick = async () => {
+  const url = ($("#wUrl").value || $("#url").value).trim();
+  $("#wErr").textContent = "";
+  if (!url) { $("#wErr").textContent = "Paste a live stream link."; return; }
+  const m = streamKey(url) === streamKey($("#url").value) ? mode : "blur";
+  const cam = savedCam(url) || $("#cam").value;
+  if (m === "stack" && !savedCam(url)) { $("#wErr").textContent = "Pick the cam box for this stream on the left first (Stack layout)."; return; }
+  try {
+    $("#wAdd").disabled = true;
+    await api("/api/watches", { method: "POST", body: JSON.stringify({ url, sensitivity: $("#wSens").value, seconds: +$("#wSecs").value, mode: m, cam }) });
+    $("#wUrl").value = ""; loadWatches();
+  } catch (e) { $("#wErr").textContent = e.message; }
+  $("#wAdd").disabled = false;
+};
+
+// ---- account ----
+$("#logout").onclick = async () => { await fetch("/logout", { method: "POST" }); location.href = "/"; };
+function loadMe() {
+  return api("/api/me").then(m => {
+    me = m;
+    $("#userName").textContent = m.name || m.email;
+    if (m.picture) { $("#avatar").src = m.picture; $("#avatar").style.display = ""; }
+    $("#adminLink").style.display = m.admin ? "" : "none";
+    const p = $("#ytPill");
+    p.style.display = m.admin ? "" : "none";
+    p.textContent = m.can_post ? `YouTube: ${m.channel || "connected"}` : "YouTube: not connected";
+    p.classList.toggle("ok", m.can_post);
+    const warn = [];
+    if (m.admin && m.cookies && m.cookies_failing) warn.push("YouTube stopped accepting the server's cookies, so clipping fails. Export a fresh cookies.txt and upload it on the <a href='/admin' style='color:var(--accent)'>Admin page</a>.");
+    if (m.admin && !m.cookies) warn.push("The server has no YouTube cookies, so clipping will fail. Upload them on the <a href='/admin' style='color:var(--accent)'>Admin page</a>.");
+    $("#adminWarn").innerHTML = warn.join("<br>"); $("#adminWarn").style.display = warn.length ? "" : "none";
+    cards.forEach(c => c.key = null);  // re-draw cards so Post buttons match
+    $("#tabs").style.display = m.admin ? "" : "none";
+    setTab(m.admin ? tab : "clips");
+  }).catch(() => {});
+}
+loadMe().finally(refresh);
+</script>
+</body>
+</html>

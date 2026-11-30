@@ -1,0 +1,20 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Local data: clips, buffers, users, session secret, OAuth tokens, cookies
+data/
+clips/
+bin/
+cookies*.txt
+client_secret*.json
+token*.json
+
+# Login details for the live dashboard
+DASHBOARD_LOGIN.txt
+
+# Deploy settings for your own server (see deploy/deploy.sh)
+deploy/local.env
+
+.DS_Store

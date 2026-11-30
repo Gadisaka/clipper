@@ -1,0 +1,28 @@
+[Unit]
+Description=Clipper (YouTube live -> Shorts)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=clipper
+Group=clipper
+WorkingDirectory=/opt/clipper
+Environment=CLIPPER_DATA=/var/lib/clipper
+Environment=CLIPPER_COOKIES=/var/lib/clipper/cookies.txt
+Environment=CLIPPER_ACCEL=1
+Environment=CLIPPER_ADMINS=gadisaka04@gmail.com
+UMask=0022
+ExecStart=/opt/clipper/.venv/bin/uvicorn server.app:app --host 127.0.0.1 --port 8090 --proxy-headers
+Restart=always
+RestartSec=3
+# Renders are CPU-heavy; keep the other sites on this box responsive.
+Nice=10
+CPUQuota=150%
+MemoryMax=1500M
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+ReadWritePaths=/var/lib/clipper
+
+[Install]
+WantedBy=multi-user.target

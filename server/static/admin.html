@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clipper Admin</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✂️</text></svg>">
+<style>
+  :root {
+    --bg: #0e0f12; --panel: #17191e; --panel-2: #1e2128; --line: #2a2e37;
+    --text: #e9ebf0; --muted: #8b92a1; --accent: #ff3b5c; --accent-2: #ff5c77;
+    --ok: #35c47c; --warn: #f2b84b; --err: #ff6b6b; --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+  h1 { font-size: 22px; margin: 0; } h1 span { color: var(--accent); }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  a { color: var(--accent-2); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 20px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  .stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .between { justify-content: space-between; }
+  .btn { border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; background: var(--panel-2);
+         color: var(--text); border: 1px solid var(--line); text-decoration: none; display: inline-block; }
+  .btn:hover { border-color: #4a5060; }
+  .btn.danger:hover { border-color: var(--err); color: var(--err); }
+  .btn.on { border-color: var(--accent); background: #2a1a20; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .ok { color: var(--ok); } .bad { color: var(--err); } .warn { color: var(--warn); }
+  .err { color: var(--err); font-size: 13px; margin-top: 8px; white-space: pre-wrap; }
+  .setting { padding: 12px 0; border-top: 1px solid var(--line); }
+  .setting:first-of-type { border-top: 0; padding-top: 0; }
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 10px; border-top: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; border-top: 0; }
+  td.num { font-variant-numeric: tabular-nums; text-align: right; } th.num { text-align: right; }
+  .who { display: flex; gap: 8px; align-items: center; }
+  .who img { width: 24px; height: 24px; border-radius: 50%; }
+  .tag { font-size: 11px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+  .tag.admin { color: var(--accent-2); border-color: #5a2a35; }
+  .tag.blocked { color: var(--err); border-color: #5a2a2a; }
+  code { background: var(--panel-2); padding: 2px 6px; border-radius: 4px; user-select: all; }
+  input[type=search] { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; }
+  .thumb { width: 27px; height: 48px; object-fit: cover; border-radius: 3px; background: #000; vertical-align: middle; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>✂️ Clip<span>per</span> admin</h1>
+    <div class="row"><a class="btn" href="/">← Dashboard</a></div>
+  </header>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="two">
+    <section class="panel">
+      <h2>Settings</h2>
+      <div class="setting row between">
+        <div><b>Sign-ups</b><div class="meta">Whether new Google accounts can create an account.</div></div>
+        <div class="row"><button class="btn" data-signups="open">Open</button><button class="btn" data-signups="closed">Closed</button></div>
+      </div>
+      <div class="setting">
+        <div class="row between">
+          <div><b>Stream access cookies</b> <span id="cookieState" class="meta"></span>
+            <div class="meta">YouTube blocks this server without them. Export cookies.txt from youtube.com with a spare account.</div></div>
+          <div class="row">
+            <label class="btn">Upload cookies.txt<input type="file" id="cookieFile" accept=".txt,text/plain" hidden></label>
+            <button class="btn danger" id="cookieDel">Remove</button>
+          </div>
+        </div>
+        <div class="err" id="cookieErr"></div>
+      </div>
+      <div class="setting">
+        <div class="row between">
+          <div><b>YouTube channel</b> <span id="ytState" class="meta"></span>
+            <div class="meta">Clips you post from the dashboard go to this channel. Only admins can post.</div></div>
+          <div class="row">
+            <label class="btn"><span id="ytClientLbl">OAuth client JSON</span><input type="file" id="ytClientFile" accept=".json,application/json" hidden></label>
+            <a class="btn" id="ytConnect" href="/oauth/start">Connect</a>
+            <button class="btn danger" id="ytOff">Disconnect</button>
+          </div>
+        </div>
+        <div class="meta" style="margin-top:6px">Redirect URI: <code id="ytRedirect"></code></div>
+        <div class="err" id="ytErr"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Live buffers <span class="meta" id="bufLimit"></span></h2>
+      <div id="buffers"></div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="row between" style="margin-bottom:12px"><h2 style="margin:0">Users</h2><input type="search" id="userQ" placeholder="Search users"></div>
+    <div class="tablewrap"><table id="users"></table></div>
+  </section>
+
+  <section class="panel">
+    <div class="row between" style="margin-bottom:12px"><h2 style="margin:0">All clips</h2><input type="search" id="clipQ" placeholder="Filter by email"></div>
+    <div class="tablewrap"><table id="clips"></table></div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ago = t => { if (!t) return "never"; const s = Date.now() / 1000 - t;
+  return s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`; };
+const when = t => new Date(t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  if (r.status === 401) { location.href = "/"; throw new Error("Please sign in."); }
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof body.detail === "string" ? body.detail : (body.detail?.[0]?.msg || r.statusText));
+  return body;
+}
+let data = null;
+
+function renderAll() {
+  const d = data;
+  const users = d.users.length, active = d.users.filter(u => Date.now() / 1000 - (u.last_login || 0) < 7 * 86400).length;
+  $("#stats").innerHTML = [
+    [users, `users · ${active} active this week`],
+    [d.clips.length, `clips · ${d.disk.clips_mb >= 1024 ? (d.disk.clips_mb / 1024).toFixed(1) + " GB" : Math.round(d.disk.clips_mb) + " MB"}`],
+    [d.buffers.length, `live buffers · ${d.disk.buffer_mb} MB on disk`],
+    [d.queue, "clips being made"],
+    [`${d.disk.free_gb} GB`, "free disk space"],
+  ].map(([v, l]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+
+  document.querySelectorAll("[data-signups]").forEach(b => b.classList.toggle("on", b.dataset.signups === d.settings.signups));
+  $("#cookieState").innerHTML = !d.cookies ? '<span class="bad">missing</span>'
+    : d.cookies_failing ? '<span class="bad">rejected by YouTube: upload fresh ones</span>' : '<span class="ok">uploaded ✓</span>';
+  $("#ytState").innerHTML = d.youtube.connected ? `<span class="ok">${esc(d.youtube.channel || "connected")} ✓</span>` : '<span class="warn">not connected</span>';
+  $("#ytClientLbl").textContent = d.youtube.client ? "OAuth client ✓" : "Upload OAuth client JSON";
+  $("#ytRedirect").textContent = d.youtube.redirect_uri;
+  $("#ytOff").style.display = d.youtube.connected ? "" : "none";
+  $("#bufLimit").textContent = `(limit ${d.limits.max_buffers} for non-admins)`;
+
+  $("#buffers").innerHTML = d.buffers.length ? `<table><tr><th>Stream</th><th>State</th><th class="num">Buffered</th><th class="num">Downloaded</th><th>Armed by</th><th></th></tr>` +
+    d.buffers.map(b => `<tr><td><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 34))}</a></td>
+      <td>${esc(b.state)}</td><td class="num">${Math.round(b.buffered)}s</td><td class="num">${b.mb} MB</td>
+      <td>${b.users.map(esc).join("<br>")}</td>
+      <td><button class="btn danger" data-stopbuf="${esc(b.key)}">Stop</button></td></tr>`).join("") + "</table>"
+    : '<div class="meta">No streams are being recorded right now.</div>';
+
+  const uq = $("#userQ").value.trim().toLowerCase();
+  $("#users").innerHTML = `<tr><th>User</th><th>Role</th><th class="num">Clips</th><th class="num">Storage</th><th>Last sign-in</th><th>Joined</th><th>Buffer</th><th></th></tr>` +
+    d.users.filter(u => !uq || (u.email + " " + (u.name || "")).toLowerCase().includes(uq)).map(u => `<tr>
+      <td><div class="who">${u.picture ? `<img src="${esc(u.picture)}" referrerpolicy="no-referrer" alt="">` : ""}<div>${esc(u.name || "")}<div class="meta">${esc(u.email)}</div></div></div></td>
+      <td>${u.admin ? '<span class="tag admin">admin</span>' : '<span class="tag">user</span>'} ${u.blocked ? '<span class="tag blocked">blocked</span>' : ""}</td>
+      <td class="num">${u.clips}${u.admin ? "" : ` / ${d.limits.user_clips}`}</td>
+      <td class="num">${u.mb} MB</td>
+      <td>${ago(u.last_login)}</td><td>${u.created ? when(u.created) : ""}</td>
+      <td>${u.armed ? '<span class="ok">● recording</span>' : '<span class="meta">-</span>'}</td>
+      <td><div class="row">${u.owner ? '<span class="meta">owner</span>' : `
+        <button class="btn" data-role="${esc(u.email)}" data-to="${u.admin ? "user" : "admin"}">${u.admin ? "Remove admin" : "Make admin"}</button>
+        <button class="btn danger" data-block="${esc(u.email)}" data-to="${u.blocked ? "0" : "1"}">${u.blocked ? "Unblock" : "Block"}</button>`}
+        ${u.clips ? `<button class="btn danger" data-wipe="${esc(u.email)}">Delete clips</button>` : ""}</div></td></tr>`).join("");
+
+  const cq = $("#clipQ").value.trim().toLowerCase();
+  $("#clips").innerHTML = `<tr><th></th><th>Owner</th><th>Made</th><th class="num">Length</th><th>Layout</th><th>Status</th><th class="num">Size</th><th>YouTube</th><th></th></tr>` +
+    d.clips.filter(j => !cq || j.owner.includes(cq)).map(j => `<tr>
+      <td>${j.has_poster ? `<img class="thumb" loading="lazy" src="/files/${j.id}.jpg" alt="">` : ""}</td>
+      <td>${esc(j.owner)}</td><td>${when(j.created)}</td>
+      <td class="num">${Math.round(j.seconds)}s</td><td>${esc(j.mode)}</td>
+      <td>${j.status === "done" ? '<span class="ok">ready</span>' : j.status === "error" ? `<span class="bad" title="${esc(j.error)}">failed</span>` : `<span class="warn">${esc(j.status)}</span>`}</td>
+      <td class="num">${j.size ? (j.size / 1048576).toFixed(1) + " MB" : ""}</td>
+      <td>${j.youtube?.url ? `<a href="${esc(j.youtube.url)}" target="_blank" rel="noopener">${esc(j.youtube.privacy)} ↗</a>` : ""}</td>
+      <td><div class="row">${j.status === "done" ? `<a class="btn" href="/files/${j.id}.preview.mp4" target="_blank">Watch</a><a class="btn" href="/files/${j.id}.mp4?download=1">⬇</a>` : ""}
+        ${["done", "error"].includes(j.status) ? `<button class="btn danger" data-delclip="${j.id}">Delete</button>` : ""}</div></td></tr>`).join("");
+}
+
+async function load() {
+  try { data = await api("/api/admin/overview"); renderAll(); }
+  catch (e) { $("#stats").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+$("#userQ").oninput = $("#clipQ").oninput = () => data && renderAll();
+
+document.addEventListener("click", async e => {
+  const t = e.target.closest("button"); if (!t) return;
+  try {
+    if (t.dataset.signups) await api("/api/admin/settings", { method: "PATCH", body: JSON.stringify({ signups: t.dataset.signups }) });
+    else if (t.dataset.role) {
+      if (!confirm(`${t.dataset.to === "admin" ? "Make" : "Remove"} ${t.dataset.role} ${t.dataset.to === "admin" ? "an admin? Admins can see everyone's clips and post to the YouTube channel." : "as admin?"}`)) return;
+      await api(`/api/admin/users/${encodeURIComponent(t.dataset.role)}`, { method: "PATCH", body: JSON.stringify({ role: t.dataset.to }) });
+    } else if (t.dataset.block) {
+      if (t.dataset.to === "1" && !confirm(`Block ${t.dataset.block}? They'll be signed out and can't sign in again until you unblock them.`)) return;
+      await api(`/api/admin/users/${encodeURIComponent(t.dataset.block)}`, { method: "PATCH", body: JSON.stringify({ blocked: t.dataset.to === "1" }) });
+    } else if (t.dataset.wipe) {
+      if (!confirm(`Delete all clips of ${t.dataset.wipe}? This can't be undone.`)) return;
+      await api(`/api/admin/users/${encodeURIComponent(t.dataset.wipe)}/clips`, { method: "DELETE" });
+    } else if (t.dataset.delclip) {
+      if (!confirm("Delete this clip? This can't be undone.")) return;
+      await api(`/api/admin/clips/${t.dataset.delclip}`, { method: "DELETE" });
+    } else if (t.dataset.stopbuf) {
+      if (!confirm("Stop recording this stream for everyone who armed it?")) return;
+      await api(`/api/admin/buffers/${encodeURIComponent(t.dataset.stopbuf)}`, { method: "DELETE" });
+    } else if (t.id === "cookieDel") {
+      if (!confirm("Remove the YouTube cookies? Clipping will stop working until you upload new ones.")) return;
+      await api("/api/admin/cookies", { method: "DELETE" });
+    } else if (t.id === "ytOff") {
+      if (!confirm("Disconnect the YouTube channel?")) return;
+      await api("/api/admin/youtube", { method: "DELETE" });
+    } else return;
+    load();
+  } catch (err) { alert(err.message); }
+});
+$("#cookieFile").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; $("#cookieErr").textContent = "";
+  if (!f) return;
+  try { await api("/api/admin/cookies", { method: "POST", body: JSON.stringify({ text: await f.text() }) }); load(); }
+  catch (err) { $("#cookieErr").textContent = err.message; }
+};
+$("#ytClientFile").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; $("#ytErr").textContent = "";
+  if (!f) return;
+  try { await api("/api/admin/youtube/client", { method: "POST", body: JSON.stringify({ text: await f.text() }) }); load(); }
+  catch (err) { $("#ytErr").textContent = err.message; }
+};
+load(); setInterval(load, 10000);
+</script>
+</body>
+</html>
