@@ -591,10 +591,10 @@ class UrlRequest(BaseModel):
 
 
 def check_url(url):
-    u = url.strip()
-    if not any(h in u for h in ("youtube.com/", "youtu.be/")):
+    try:
+        return clip.youtube_url(url)
+    except clip.ClipError:
         raise HTTPException(400, "That doesn't look like a YouTube link.")
-    return u
 
 
 @app.get("/api/me")

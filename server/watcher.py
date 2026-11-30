@@ -187,7 +187,7 @@ class ChatWatcher:
                 cmd += ["--cookies", mine]
             except OSError:
                 pass
-        return cmd + extra + [self.url]
+        return cmd + extra + ["--", clip.youtube_url(self.url)]
 
     def _tail(self):
         path, fh, buf = None, None, ""

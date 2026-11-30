@@ -54,11 +54,30 @@ def fetch(url, timeout=30):
         return r.read()
 
 
+YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
+
+
+def youtube_url(text):
+    """Return a clean https YouTube link, or raise ClipError. Anything else never reaches yt-dlp."""
+    u = (text or "").strip()
+    if "://" not in u:
+        u = "https://" + u
+    try:
+        parts = urllib.parse.urlsplit(u)
+        host = (parts.hostname or "").lower()
+        ok = parts.scheme in ("http", "https") and host in YOUTUBE_HOSTS and not parts.username and parts.port is None
+    except ValueError:
+        ok = False
+    if not ok or any(c.isspace() for c in u):
+        raise ClipError("that doesn't look like a YouTube link")
+    return urllib.parse.urlunsplit(("https", host, parts.path, parts.query, ""))
+
+
 def resolve_playlists(url, max_height=1080):
     """Ask yt-dlp for the live HLS media playlist(s): [video+audio] or [video, audio]."""
     cmd = [YTDLP, "-g", "--no-warnings",
            "-f", f"bv*[height<={max_height}][protocol*=m3u8]+ba[protocol*=m3u8]/b[protocol*=m3u8]",
-           url]
+           "--", youtube_url(url)]
     if not shutil.which("deno") and shutil.which("node"):
         cmd[1:1] = ["--js-runtimes", "node"]  # yt-dlp needs a JS runtime for YouTube; it only tries deno by default
     p = _run_ytdlp(cmd)
@@ -347,6 +366,7 @@ def main():
     args = ap.parse_args()
 
     try:
+        args.url = youtube_url(args.url)
         cam = parse_cam(args.cam)
         if YTDLP == "yt-dlp":
             need("yt-dlp")
